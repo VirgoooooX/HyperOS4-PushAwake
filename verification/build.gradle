@@ -1,0 +1,82 @@
+plugins { id 'java' }
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+def sdkProperties = new Properties()
+if (rootProject.file('local.properties').exists()) {
+    rootProject.file('local.properties').withInputStream { sdkProperties.load(it) }
+}
+def sdk = sdkProperties.getProperty('sdk.dir') ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (!sdk) throw new GradleException('Set ANDROID_HOME or sdk.dir in local.properties')
+def platformJar = file("${sdk}/platforms/android-37.0/android.jar")
+
+dependencies {
+    implementation files(platformJar)
+    implementation 'com.android.tools.smali:smali-dexlib2:3.0.9'
+}
+
+sourceSets.main.java {
+    srcDir '../app/src/main/java'
+    srcDir '../tools/dexkit-poc'
+    include '**/Policy.java', '**/GmsVersion.java', '**/NightFreezePolicy.java',
+            '**/McsPolicy.java', '**/GmsIdentity.java', '**/GmsMapping.java',
+            '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
+            '**/*Test.java', 'QueueAudit.java', 'TemplateAudit.java'
+}
+
+def checks = [
+    'io.github.virgooooox.pushawake.PolicyTest',
+    'io.github.virgooooox.pushawake.NightFreezePolicyTest',
+    'io.github.virgooooox.pushawake.McsPolicyTest',
+    'io.github.virgooooox.pushawake.McsMappingTest',
+    'io.github.virgooooox.pushawake.scan.EncodingEquivalenceTest'
+]
+def checkTasks = checks.collect { entry ->
+    tasks.register("run${entry.tokenize('.').last()}", JavaExec) {
+        group = 'verification'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = entry
+        dependsOn classes
+    }
+}
+tasks.register('verifyLogic') {
+    group = 'verification'
+    dependsOn checkTasks
+}
+tasks.named('check') { dependsOn 'verifyLogic' }
+tasks.register('verifyMapping', JavaExec) {
+    group = 'verification'
+    description = 'Verify private GMS APK fixtures: -PmappingApks=<current>,<preinstalled>[,<split>...]'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.virgooooox.pushawake.MappingTest'
+    dependsOn classes
+    doFirst {
+        def paths = providers.gradleProperty('mappingApks').orNull
+        if (!paths || paths.split(',').length < 2) throw new GradleException('Provide -PmappingApks=<current>,<preinstalled>[,<split>...]')
+        args paths.split(',').toList()
+    }
+}
+tasks.register('auditMcs', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'McsAudit'
+    dependsOn classes
+    doFirst {
+        args providers.gradleProperty('mcsApk').get()
+        if (providers.gradleProperty('mcsCandidate').isPresent()) args providers.gradleProperty('mcsCandidate').get()
+    }
+}
+
+tasks.register('verifyMcsMapping', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.virgooooox.pushawake.McsMappingTest'
+    dependsOn classes
+    doFirst {
+        def paths = providers.gradleProperty('mappingApks').orNull
+        if (!paths || paths.split(',').length < 2) throw new GradleException('Provide -PmappingApks=<current>,<preinstalled>[,<split>...]')
+        args paths.split(',').toList()
+    }
+}

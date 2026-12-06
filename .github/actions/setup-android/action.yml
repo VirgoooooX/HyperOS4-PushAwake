@@ -1,0 +1,19 @@
+name: Setup Android
+description: Install JDK, SDK and Gradle
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      with:
+        packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+    - shell: bash
+      run: |
+        set -euo pipefail
+        test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+        test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
+        test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6

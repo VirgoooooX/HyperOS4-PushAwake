@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name="io.github.virgooooox.pushawake.ScanInstrumentation"
+        android:targetPackage="io.github.virgooooox.pushawake" android:functionalTest="true" />
+</manifest>

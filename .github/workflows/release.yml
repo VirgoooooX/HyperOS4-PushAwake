@@ -1,0 +1,214 @@
+name: Release
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag (v + versionName)'
+        required: true
+        type: string
+      revision:
+        description: 'Full commit SHA on main'
+        required: true
+        type: string
+      publish:
+        description: 'Publish an existing tag (recovery only)'
+        type: boolean
+        default: false
+      signed:
+        description: 'Use official signing for rehearsal'
+        type: boolean
+        default: false
+      highlights:
+        description: 'Optional release highlights'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  REQUESTED_REVISION: ${{ github.event_name == 'push' && github.sha || inputs.revision }}
+  PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+  SIGNED: ${{ github.event_name == 'push' || inputs.publish || inputs.signed }}
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      revision: ${{ steps.resolve.outputs.revision }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      cloud_signed: ${{ steps.signing.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate revision and tag
+        id: resolve
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          REVISION=$(git rev-parse "$REQUESTED_REVISION^{commit}")
+          git merge-base --is-ancestor "$REVISION" HEAD
+          if [[ "$PUBLISH" == true ]]; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REVISION"
+          fi
+          git checkout --detach "$REVISION"
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-android
+      - name: Verify version and identity
+        run: python3 tools/release/prepare.py source
+      - name: Select signing route
+        id: signing
+        env:
+          HAS_KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD != '' }}
+          CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          n=0
+          for x in "$HAS_KEY" "$HAS_STORE_PASS" "$HAS_ALIAS" "$HAS_KEY_PASS"; do
+            if [[ "$x" == true ]]; then n=$((n+1)); fi
+          done
+          ready=false
+          if [[ "$SIGNED" == true && "$n" == 4 ]]; then ready=true; fi
+          if [[ "$SIGNED" == true && "$n" != 0 && "$n" != 4 ]]; then
+            echo "Incomplete cloud signing configuration"; exit 1
+          fi
+          if [[ "$PUBLISH" == true || "$ready" == true ]]; then
+            [[ "$CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]
+          fi
+          if [[ "$SIGNED" == true && "$PUBLISH" == false && "$ready" == false ]]; then
+            echo "Cloud signing unavailable; use an unsigned-policy rehearsal"; exit 1
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Prepare signing key
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for key in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD CERT_SHA256; do
+            if [[ -z "${!key}" ]]; then echo "Missing signing configuration: $key"; exit 1; fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/pushawake-release.p12"
+      - name: Build unsigned-policy rehearsal APK
+        if: steps.signing.outputs.ready != 'true'
+        run: bash gradlew :app:assembleRelease verifyLogic --console=plain
+      - name: Build officially signed APK and verify logic
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          PUSHAWAKE_KEYSTORE_PATH: ${{ runner.temp }}/pushawake-release.p12
+          PUSHAWAKE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          PUSHAWAKE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          PUSHAWAKE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          PUSHAWAKE_REQUIRE_RELEASE_SIGNING: 'true'
+        run: bash gradlew :app:assembleRelease verifyLogic --console=plain
+      - name: Verify APK and prepare files
+        env:
+          PUBLISH: ${{ env.PUBLISH == 'true' && steps.signing.outputs.ready == 'true' }}
+          SIGNED: ${{ steps.signing.outputs.ready }}
+          REVISION: ${{ steps.resolve.outputs.revision }}
+          PRERELEASE: ${{ steps.resolve.outputs.prerelease }}
+          HIGHLIGHTS: ${{ inputs.highlights }}
+          CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: python3 tools/release/prepare.py package
+      - name: Delete temporary key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/pushawake-release.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pushawake-release-files
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: github.event_name == 'push' || inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: pushawake-release-files
+          path: release-files
+      - name: Publish verified tag
+        if: needs.build.outputs.cloud_signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: ${{ needs.build.outputs.revision }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          cd release-files
+          sha256sum --check SHA256SUMS.txt
+          python3 -c 'import json,os; d=json.load(open("build-info.json")); assert d["publication"] and d["tag"]==os.environ["TAG"] and d["revision"]==os.environ["REVISION"] and d["signerSha256"]==os.environ["CERT_SHA256"].replace(":","").lower().strip()'
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+          type=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type')
+          if [[ "$type" == tag ]]; then ref=$(gh api "repos/$GH_REPO/git/tags/$ref" --jq '.object.sha'); fi
+          test "$ref" = "$REVISION"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "PushAwake-${TAG#v}.apk" SHA256SUMS.txt build-info.json --verify-tag --title "PushAwake $TAG" --notes-file RELEASE_NOTES.md "${flags[@]}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.build.outputs.cloud_signed != 'true'
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+        if: needs.build.outputs.cloud_signed != 'true'
+      - name: Validate locally signed draft and publish
+        if: needs.build.outputs.cloud_signed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: ${{ needs.build.outputs.revision }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          PUBLISH: 'true'
+          SIGNED: 'true'
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          # The maintainer supplies the locally signed binary in a private draft.
+          # No release key leaves the maintainer's machine.
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+          type=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type')
+          if [[ "$type" == tag ]]; then ref=$(gh api "repos/$GH_REPO/git/tags/$ref" --jq '.object.sha'); fi
+          test "$ref" = "$REVISION"
+          gh release view "$TAG" --json isDraft,targetCommitish | python3 -c 'import json,os,sys; d=json.load(sys.stdin); assert d["isDraft"] and d["targetCommitish"]==os.environ["REVISION"]'
+          mkdir -p draft-files app/build/outputs/apk/release
+          gh release download "$TAG" --dir draft-files --pattern "PushAwake-${TAG#v}.apk" --pattern SHA256SUMS.txt --pattern build-info.json
+          (cd draft-files && sha256sum --check SHA256SUMS.txt)
+          python3 -c 'import json,os; d=json.load(open("draft-files/build-info.json")); assert d["publication"] and d["tag"]==os.environ["TAG"] and d["revision"]==os.environ["REVISION"]'
+          cp "draft-files/PushAwake-${TAG#v}.apk" app/build/outputs/apk/release/
+          python3 tools/release/prepare.py package
+          cmp draft-files/SHA256SUMS.txt dist/release/SHA256SUMS.txt
+          python3 -c 'import json; a=json.load(open("draft-files/build-info.json")); b=json.load(open("dist/release/build-info.json")); assert a==b'
+          # Do not replace existing releases or assets.
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE"

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PushAwake</string>
+    <string name="xposed_description">面向澎湃 OS 4 / Android 17 的 FCM 推送优化，提供连接保护、应用级唤醒与即时投递。可能增加待机耗电。</string>
+</resources>

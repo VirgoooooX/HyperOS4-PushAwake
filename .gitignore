@@ -1,0 +1,64 @@
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log/OS Files
+*.log
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+*.apk
+output-metadata.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Compiled class output (javac default output dirs)
+bin/
+out/
+
+# Keystore files
+*.jks
+*.keystore
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# Android Profiling
+*.hprof
+
+# Local FCM test credentials and token
+/FCM-Test-Config/
+
+# Local Python and diagnostic artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.p12
+*.pfx
+*.jsonl
+*.hprof
+/local-research/
+/local-config/
+/dist/
+
+# Legacy harness caches retained until active experiment completes
+/FCM-Test/

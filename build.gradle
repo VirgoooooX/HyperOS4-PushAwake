@@ -1,0 +1,13 @@
+plugins {
+    id 'com.android.application' version '9.2.1' apply false
+}
+
+// Gradle output is module-local. Research evidence lives in local-research/.
+tasks.register('clean', Delete) {
+    delete subprojects.collect { it.layout.buildDirectory }
+}
+tasks.register('verifyLogic') {
+    group = 'verification'
+    description = 'Run deterministic policy and DEX structure checks.'
+    dependsOn ':verification:verifyLogic'
+}

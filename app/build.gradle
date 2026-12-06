@@ -1,0 +1,111 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    compileSdk 37
+    buildFeatures { buildConfig true }
+
+    defaultConfig {
+        applicationId 'io.github.virgooooox.pushawake'
+        minSdkVersion 30
+        targetSdkVersion 37
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    Properties localProperties = new Properties()
+    if (project.rootProject.file('local.properties').exists()) {
+        localProperties.load(project.rootProject.file('local.properties').newDataInputStream())
+    }
+
+    def ciSigning = [
+        storeFile: System.getenv('PUSHAWAKE_KEYSTORE_PATH'),
+        storePassword: System.getenv('PUSHAWAKE_STORE_PASSWORD'),
+        keyAlias: System.getenv('PUSHAWAKE_KEY_ALIAS'),
+        keyPassword: System.getenv('PUSHAWAKE_KEY_PASSWORD')
+    ]
+    def requireReleaseSigning = System.getenv('PUSHAWAKE_REQUIRE_RELEASE_SIGNING') == 'true'
+    if (requireReleaseSigning || ciSigning.values().any { it != null }) {
+        if (!ciSigning.values().every { it != null && !it.isEmpty() } ||
+                !project.rootProject.file(ciSigning.storeFile).isFile()) {
+            throw new GradleException('Incomplete release signing configuration')
+        }
+    }
+
+    signingConfigs {
+        if (ciSigning.storeFile != null) {
+            publication {
+                storeFile project.rootProject.file(ciSigning.storeFile)
+                storePassword ciSigning.storePassword
+                keyAlias ciSigning.keyAlias
+                keyPassword ciSigning.keyPassword
+            }
+        }
+        if (localProperties.getProperty("storeFile") != null) {
+            config {
+                storeFile project.rootProject.file(localProperties.getProperty("storeFile"))
+                storePassword localProperties.getProperty("storePassword")
+                keyAlias localProperties.getProperty("keyAlias")
+                keyPassword localProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (localProperties.getProperty("storeFile") != null) {
+                signingConfig signingConfigs.config
+            }
+        }
+        release {
+            if (ciSigning.storeFile != null) {
+                signingConfig signingConfigs.publication
+            } else if (localProperties.getProperty("storeFile") != null) {
+                signingConfig signingConfigs.config
+            } else {
+                signingConfig signingConfigs.debug
+            }
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+            vcsInfo.include false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    packagingOptions {
+        resources {
+            excludes += ['META-INF/androidx/**']
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+
+    dependenciesInfo.includeInApk false
+    enableKotlin = false
+    namespace 'io.github.virgooooox.pushawake'
+}
+
+base {
+    archivesName = "PushAwake-" + android.defaultConfig.versionName
+}
+
+dependencies {
+    compileOnly 'androidx.annotation:annotation:1.10.0'
+    compileOnly 'io.github.libxposed:api:102.0.0'
+    implementation 'io.github.libxposed:service:102.0.0'
+    implementation 'org.luckypray:dexkit:2.0.7'
+    implementation 'com.android.tools.smali:smali-dexlib2:3.0.9'
+    compileOnly project(":hiddenapi")
+}

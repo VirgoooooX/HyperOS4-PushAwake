@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PushAwake</string>
+    <string name="xposed_description">FCM delivery optimization for HyperOS 4 / Android 17. Connection protection, per-app wake and immediate delivery, optional cloud immediate delivery. Standby power consumption may increase.</string>
+</resources>
