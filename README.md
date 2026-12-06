@@ -4,6 +4,8 @@
 
 PushAwake 是一个面向 HyperOS 4 / Android 17 的 LSPosed 模块，适用于使用 Google FCM 推送服务的应用，例如 ChatGPT、Gmail 等。
 
+> **网络前提：本项目不提供任何代理、VPN、节点或网络加速服务。使用前请确保手机能够正常连接 Google FCM 推送服务（直连或自行配置代理）。PushAwake 仅解决推送连接保护和消息投递延迟问题，不能让原本无法访问 Google 的网络变得可用。**
+
 [下载最新正式版 APK](https://github.com/VirgoooooX/HyperOS4-PushAwake/releases/latest)
 
 ## 你的手机是否遇到过这些问题？
@@ -32,7 +34,7 @@ PushAwake 是一个面向 HyperOS 4 / Android 17 的 LSPosed 模块，适用于�
 ## 使用前需要知道
 
 - 本模块仅针对 Google FCM 推送链路，并不能修复所有应用的通知问题。应用自身仍需具备通知权限及正常的消息处理能力。
-- 手机必须能够正常访问 Google FCM 服务。本模块不是 VPN，也不会替你解决网络不可达问题。
+- 手机必须能够正常访问 Google FCM 服务；如当前网络无法访问，请自行解决网络连接问题。本模块不提供代理服务。
 - 不绕过用户主动强行停止应用的操作，不绕过勿扰模式，不保证所有通知都能零延迟到达。
 - 设备级云端即时投递可能增加流量和待机功耗，建议按需开启。
 
