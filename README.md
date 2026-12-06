@@ -29,6 +29,15 @@ PushAwake 通过独立的连接保护、应用唤醒、GMS 本地即时投递和
 
 不承诺所有 ROM、GMS 版本或网络环境均可即时投递。未知结构保留原生行为；出现异常可关闭对应功能或停用模块并正常重启。
 
+## 推荐搭配：AutoVPN
+
+推荐与 [HyperOS4-AutoVPN](https://github.com/VirgoooooX/HyperOS4-AutoVPN) 配合使用，实现更接近无感的 FCM 长连接维护与即时通知体验。
+
+- **AutoVPN**：根据 WiFi 连接状态自动静默启停 FlClash，在配置的家庭 WiFi 下关闭 VPN，离开后自动开启 VPN，减少手动切换操作。
+- **PushAwake**：减少 HyperOS 对 GMS 网络连接、后台唤醒及 FCM 消息投递的限制。
+
+两者分别解决网络可达性和系统后台投递问题，适合在家庭 WiFi 与移动网络等环境间切换时搭配使用。前提是家庭网络及 FlClash 的节点、分流规则均能正常访问 FCM 服务。AutoVPN 为可选搭配，并非 PushAwake 的运行依赖；实际连接与通知时效仍取决于网络环境。
+
 ## 构建与验证
 
 JDK 21 或兼容的较新 JDK，Android SDK 37.0 / Build Tools 37.0.0。使用 ANDROID_HOME 或 local.properties 指定 SDK。
