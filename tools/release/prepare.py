@@ -69,7 +69,7 @@ def package():
     name = f"PushAwake-{version}.apk" if PUBLISH else f"PushAwake-{version}-REHEARSAL.apk"
     shutil.copy2(apk, out / name)
     sha = hashlib.sha256((out / name).read_bytes()).hexdigest()
-    (out / "SHA256SUMS.txt").write_text(f"{sha}  {name}\n", encoding="utf-8")
+    (out / "SHA256SUMS.txt").write_text(f"{sha}  {name}\n", encoding="utf-8", newline="\n")
     info = dict(tag=TAG, revision=revision, applicationId=app_id, versionName=version,
                 versionCode=code, signerSha256=digest, apkSha256=sha,
                 publication=PUBLISH, prerelease=os.environ.get("PRERELEASE") == "true")
