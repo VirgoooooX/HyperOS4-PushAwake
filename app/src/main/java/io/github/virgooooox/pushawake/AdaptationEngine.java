@@ -45,7 +45,8 @@ final class AdaptationEngine {
                     var e=io.github.virgooooox.pushawake.scan.McsTemplate.inspect(ai.sourceDir,ai.splitSourceDirs,found.candidates().get(0));
                     detail+=" / template="+e.digest().substring(0,12);
                     map=McsMappingVerifier.verify(version,id,e);
-                }catch(IllegalStateException|IllegalArgumentException e){detail+=" / structural rejection";}
+                }catch(io.github.virgooooox.pushawake.scan.McsTemplate.UnreviewedSend e){detail+=" / send template="+e.digest.substring(0,12)+" / not reviewed";}
+                catch(IllegalStateException|IllegalArgumentException e){detail+=" / structural rejection";}
             }
             var after=pm.getApplicationInfo("com.google.android.gms",0);
             if(version!=pm.getPackageInfo("com.google.android.gms",0).getLongVersionCode()

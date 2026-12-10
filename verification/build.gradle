@@ -80,3 +80,16 @@ tasks.register('verifyMcsMapping', JavaExec) {
         args paths.split(',').toList()
     }
 }
+
+// Newer audited fixtures remain private; older regression tasks are unchanged.
+tasks.register('verifyUpdatedMapping', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.virgooooox.pushawake.UpdatedGmsMappingTest'
+    dependsOn classes
+    doFirst {
+        def paths = providers.gradleProperty('updatedMappingApks').orNull
+        if (!paths) throw new GradleException('Provide -PupdatedMappingApks=<base>[,<split>...]')
+        args paths.split(',').toList()
+    }
+}

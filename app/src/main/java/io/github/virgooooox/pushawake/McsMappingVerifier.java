@@ -15,7 +15,8 @@ final class McsMappingVerifier {
     static McsMapping verify(long version,GmsIdentity.Snapshot id,McsTemplate.Evidence e){
         try{
             boolean reviewed=McsMapping.CURRENT.equals(e.digest())&&"6bc95f16f911e0f00a800bbcf69a39c2deefcf9fe60e032f60395a2a269e1262".equals(e.sendDigest())
-                ||McsMapping.OLDER.equals(e.digest())&&"b2bbca69d3663646ff14c03e268859213bc142daa5b96c2aaa94f8e55aa67233".equals(e.sendDigest());
+                ||McsMapping.OLDER.equals(e.digest())&&"b2bbca69d3663646ff14c03e268859213bc142daa5b96c2aaa94f8e55aa67233".equals(e.sendDigest())
+                ||McsMapping.DEC_2026.equals(e.digest())&&"432ee1a922ca1a9b81d9f7dbb414a1aca7afb73fe8d90f0ff8cbc14cb1f3db67".equals(e.sendDigest());
             if(!reviewed||e.fields().size()!=6)return null;
             String client=owner(e.send()),base=owner(e.bridge()),message=ret(e.finish()),proto=ret(e.bridge());
             String args=args(e.send());int sep=args.indexOf(';');if(sep<1) return null;

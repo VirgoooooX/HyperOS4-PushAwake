@@ -55,9 +55,12 @@ public final class ScanInstrumentation extends Instrumentation {
             var pm=getTargetContext().getPackageManager();
             var p=pm.getPackageInfo("com.google.android.gms",0);
             var app=pm.getApplicationInfo("com.google.android.gms",0);
-            String result=verify(app.sourceDir,app.splitSourceDirs,p.getLongVersionCode());
-            out.putString("current",result);
-            out.putString("current_mcs",verifyMcs(app.sourceDir,app.splitSourceDirs,p.getLongVersionCode()));
+            // Do not race an automatic adaptation job during an instrumentation run.
+            synchronized(AdaptationEngine.class){
+                String result=verify(app.sourceDir,app.splitSourceDirs,p.getLongVersionCode());
+                out.putString("current",result);
+                out.putString("current_mcs",verifyMcs(app.sourceDir,app.splitSourceDirs,p.getLongVersionCode()));
+            }
             if(args!=null&&"true".equals(args.getString("cache"))){
                 GmsMapping toSave=lastMapping;
                 McsMapping mcsToSave=lastMcsMapping;

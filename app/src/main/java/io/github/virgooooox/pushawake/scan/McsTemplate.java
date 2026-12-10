@@ -14,6 +14,10 @@ public final class McsTemplate {
     static final String ANCHOR="Sending enter doze bit.";
     static final class Index {
         final List<MultiDexContainer<? extends DexFile>> containers=new ArrayList<>();
+        // Retain only entries containing a requested class. Reuse their backing DEX
+        // bytes across the client/builder/proto/codec lookups, rather than inflating
+        // the same multi-megabyte entry separately for every role.
+        final Map<MultiDexContainer<? extends DexFile>,Map<String,DexFile>> retained=new IdentityHashMap<>();
         Index(String base,String[] splits)throws Exception {
             List<String> paths=new ArrayList<>();paths.add(base);
             if(splits!=null){String[] sorted=splits.clone();Arrays.sort(sorted);paths.addAll(Arrays.asList(sorted));}
@@ -24,8 +28,15 @@ public final class McsTemplate {
         }
         Map<String,ClassDef> classes(Set<String> names)throws Exception {
             Map<String,ClassDef> out=new HashMap<>();
-            for(var c:containers)for(String e:c.getDexEntryNames())for(ClassDef cl:c.getEntry(e).getDexFile().getClasses())
-                if(names.contains(cl.getType())&&out.put(cl.getType(),cl)!=null)throw new IllegalStateException("duplicate class");
+            for(var c:containers)for(String e:c.getDexEntryNames()){
+                var cache=retained.computeIfAbsent(c,key->new HashMap<>());
+                DexFile dex=cache.get(e);if(dex==null)dex=c.getEntry(e).getDexFile();
+                boolean hit=false;
+                for(ClassDef cl:dex.getClasses())if(names.contains(cl.getType())){
+                    if(out.put(cl.getType(),cl)!=null)throw new IllegalStateException("duplicate class");hit=true;
+                }
+                if(hit)cache.put(e,dex);
+            }
             if(!out.keySet().equals(names))throw new IllegalStateException("missing class");
             return out;
         }
@@ -55,13 +66,52 @@ public final class McsTemplate {
     public record Evidence(String sendDigest,String digest,String send,String bridge,String finish,String copy,
                            String mutable,String backing,String context,String last,String tag,String writer,String callback,
                            List<FieldRole> fields) {}
-    private record Profile(int context,int bridge,int writer,int callback,int[] presence,int[] status,int[] builders) {}
+    private record Profile(int context,int bridge,int writer,int callback,int[] builders) {}
     private static Profile profile(String digest){
         if(digest.equals("6bc95f16f911e0f00a800bbcf69a39c2deefcf9fe60e032f60395a2a269e1262"))
-            return new Profile(32,21,27,28,new int[]{16,24,38,12,27,20},new int[]{40,42,39,35,43,41},new int[]{13,17,24,10,5,15});
+            return new Profile(32,21,27,28,new int[]{13,17,24,10,5,15});
         if(digest.equals("b2bbca69d3663646ff14c03e268859213bc142daa5b96c2aaa94f8e55aa67233"))
-            return new Profile(31,20,24,25,new int[]{15,23,35,11,26,19},new int[]{37,39,36,32,40,38},new int[]{13,17,21,10,5,15});
-        throw new IllegalStateException("unreviewed MCS send template");
+            return new Profile(31,20,24,25,new int[]{13,17,21,10,5,15});
+        if(digest.equals("432ee1a922ca1a9b81d9f7dbb414a1aca7afb73fe8d90f0ff8cbc14cb1f3db67"))
+            return new Profile(32,20,27,28,new int[]{13,17,24,10,5,15});
+        throw new UnreviewedSend(digest);
+    }
+    public static final class UnreviewedSend extends IllegalStateException {
+        public final String digest;
+        UnreviewedSend(String digest){super("unreviewed MCS send template");this.digest=digest;}
+    }
+    // Recover each protobuf type from its own builder constructor, then prove the
+    // presence bit and status field from the actual write sequence, not field ordinals.
+    private static String builderProto(Method ctor){
+        Set<String> types=new HashSet<>();
+        for(Instruction in:ctor.getImplementation().getInstructions())
+            if(in.getOpcode().name().equals("SGET_OBJECT")&&in instanceof ReferenceInstruction r&&r.getReference() instanceof FieldReference f&&f.getDefiningClass().equals(f.getType()))types.add(f.getType());
+        if(types.size()!=1)throw new IllegalStateException("builder default proto ambiguous");
+        return types.iterator().next();
+    }
+    private static FieldReference refField(Instruction in,String opcode,String owner,String type){
+        if(!in.getOpcode().name().equals(opcode)||!(in instanceof ReferenceInstruction r)||!(r.getReference() instanceof FieldReference f)||!f.getDefiningClass().equals(owner)||!f.getType().equals(type))return null;
+        return f;
+    }
+    private static FieldRole statusRole(Method send,String type,int mask,int tag){
+        var code=new ArrayList<Instruction>();send.getImplementation().getInstructions().forEach(code::add);
+        FieldRole role=null;
+        for(int j=4;j<code.size();j++){
+            var wide=code.get(j);var status=refField(wide,"IPUT_WIDE",type,"J");if(status==null)continue;
+            var put=code.get(j-1);var presence=refField(put,"IPUT",type,"I");
+            var or=code.get(j-2);if(presence==null||!(wide instanceof TwoRegisterInstruction w)||!(put instanceof TwoRegisterInstruction p)||w.getRegisterB()!=p.getRegisterB())throw new IllegalStateException("status write object mismatch");
+            int k=j-3;boolean literal=or.getOpcode().name().equals("OR_INT_LIT8")||or.getOpcode().name().equals("OR_INT_LIT16");
+            if(!(or instanceof TwoRegisterInstruction o)||o.getRegisterA()!=p.getRegisterA())throw new IllegalStateException("status mask register");
+            int expectedRead;
+            if(literal&&or instanceof NarrowLiteralInstruction lit&&lit.getNarrowLiteral()==mask)expectedRead=o.getRegisterB();
+            else if(or.getOpcode().name().equals("OR_INT_2ADDR")&&code.get(k) instanceof NarrowLiteralInstruction lit&&code.get(k) instanceof OneRegisterInstruction r&&code.get(k).getOpcode().name().startsWith("CONST")&&lit.getNarrowLiteral()==mask&&r.getRegisterA()==o.getRegisterB()){k--;expectedRead=o.getRegisterA();}
+            else throw new IllegalStateException("status mask pattern");
+            var get=code.get(k);var previous=refField(get,"IGET",type,"I");
+            if(previous==null||!fd(previous).equals(fd(presence))||!(get instanceof TwoRegisterInstruction g)||g.getRegisterA()!=expectedRead||g.getRegisterB()!=p.getRegisterB())throw new IllegalStateException("presence read/write mismatch");
+            var candidate=new FieldRole(type,fd(presence),fd(status),mask,tag);
+            if(role!=null&&!role.equals(candidate))throw new IllegalStateException("ambiguous status role");role=candidate;
+        }
+        if(role==null)throw new IllegalStateException("status role missing");return role;
     }
     private static String fd(FieldReference f){return f.getDefiningClass()+"->"+f.getName()+":"+f.getType();}
     private static List<MethodReference> refs(Method m){
@@ -118,8 +168,14 @@ public final class McsTemplate {
         String copyDesc=m.get(12);
         Set<String> wanted=new HashSet<>(List.of(baseType,msgBase,t.get(p.writer()),t.get(p.callback()),t.get(0)));
         for(int n:p.builders())wanted.add(t.get(n));
-        for(int n:p.status())wanted.add(owner(f.get(n)));
         Map<String,ClassDef> cls=i.classes(wanted);
+        Set<String> protoTypes=new HashSet<>();
+        for(int n:p.builders()){
+            ClassDef bc=cls.get(t.get(n));
+            if(!bc.getSuperclass().equals(baseType))throw new IllegalStateException("builder hierarchy mismatch");
+            if(!protoTypes.add(builderProto(unique(bc,x->x.getName().equals("<init>")&&x.getParameterTypes().isEmpty()))))throw new IllegalStateException("duplicate builder proto");
+        }
+        cls.putAll(i.classes(protoTypes));
         ClassDef baseClass=cls.get(baseType),msgClass=cls.get(msgBase);
         Method bridge=method(baseClass,bridgeDesc),copy=method(baseClass,copyDesc);
         Method finish=method(baseClass,QueueTemplate.descriptor(oneRef(bridge,r->signature(r,baseType,msgBase))));
@@ -157,8 +213,12 @@ public final class McsTemplate {
         bundle.put(bundle.field(field(client,last,"Ljava/lang/Long;")));
         bundle.put(bundle.field(field(client,f.get(p.context()),"Landroid/content/Context;")));
         for(int k=0;k<tags.length;k++){
-            String status=f.get(p.status()[k]),presence=f.get(p.presence()[k]),type=owner(status);
-            ClassDef pc=cls.get(type),bc=cls.get(t.get(p.builders()[k]));
+            ClassDef bc=cls.get(t.get(p.builders()[k]));
+            Method ctor=unique(bc,n->n.getName().equals("<init>")&&n.getParameterTypes().isEmpty());
+            String type=builderProto(ctor);
+            FieldRole extracted=statusRole(send,type,masks[k],tags[k]);
+            String status=extracted.status(),presence=extracted.presence();
+            ClassDef pc=cls.get(type);
             if(!pc.getSuperclass().equals(msgBase)||!bc.getSuperclass().equals(baseType)||!owner(presence).equals(type))
                 throw new IllegalStateException("proto hierarchy mismatch");
             Field pf=field(pc,presence,"I"),sf=field(pc,status,"J");
@@ -166,7 +226,7 @@ public final class McsTemplate {
             bundle.put(bundle.field(pf));bundle.put(pf.getAccessFlags());bundle.put(bundle.field(sf));bundle.put(sf.getAccessFlags());
             bundle.put(bundle.type(bc.getType()));bundle.put(bundle.type(bc.getSuperclass()));
             bundle.put(bundle.type(pc.getType()));bundle.put(bundle.type(pc.getSuperclass()));
-            bundle.methodBody(unique(bc,n->n.getName().equals("<init>")&&n.getParameterTypes().isEmpty()),Map.of());
+            bundle.methodBody(ctor,Map.of());
             bundle.methodBody(protoLayout(pc),protoNames(pc));
             roles.add(new FieldRole(type,presence,status,masks[k],tags[k]));
         }

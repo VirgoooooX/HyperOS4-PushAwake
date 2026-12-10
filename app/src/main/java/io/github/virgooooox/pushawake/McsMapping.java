@@ -8,12 +8,13 @@ record McsMapping(long version,String baseHash,String fingerprint,String stamp,S
                   String send,String tag,String last,String context,String base,String message,
                   String backing,String finish,String bridge,String copy,String mutable,String writer,String callback,
                   List<StatusField> fields) {
-    static final int SCHEMA=1,RULE=1;
+    static final int SCHEMA=1,RULE=2;
     static final String CURRENT="f7aed4b1f859fe22aad2e0641d700c623cf253af60af59087a27128c908ffab0";
     static final String OLDER="d55b82e2d3a21e28825801fcf7e98f1c8f95b35b33bae5dbc7cdb6da0c88043f";
+    static final String DEC_2026="3c08371eb311eacb98cb2ea4069ecfa03b592bcc2031ee1268fb03f882c18a7a";
     record StatusField(String type,String presence,String status,int mask,int tag){}
     McsMapping {fields=List.copyOf(fields);}
-    static boolean supported(String t){return CURRENT.equals(t)||OLDER.equals(t);}
+    static boolean supported(String t){return CURRENT.equals(t)||OLDER.equals(t)||DEC_2026.equals(t);}
     private static final int[] TAGS={0,1,2,7,8,20},MASKS={4,4,8192,2048,262144,4};
     static String label(int tag){return switch(tag){case 0->"heartbeat_ping";case 1->"heartbeat_ack";case 2->"login";case 7->"iq";case 8->"data";case 20->"tag20";default->throw new IllegalArgumentException("tag");};}
     private List<String> names(){return List.of(client,connection,builder,proto,future,codec,send,tag,last,context,base,message,backing,finish,bridge,copy,mutable,writer,callback);}

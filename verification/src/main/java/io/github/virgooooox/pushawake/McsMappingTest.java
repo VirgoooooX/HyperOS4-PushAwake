@@ -30,7 +30,7 @@ public final class McsMappingTest {
         }
         System.out.println("McsMappingTest "+passed+" checks passed");
     }
-    private static void verify(String apk,String[] splits,long version,String candidate,String template,String client,String base,String finish,String last)throws Exception{
+    static void verify(String apk,String[] splits,long version,String candidate,String template,String client,String base,String finish,String last)throws Exception{
         var id=GmsIdentity.snapshot(apk,splits);
         var e=McsTemplate.inspect(apk,splits,candidate);
         var m=McsMappingVerifier.verify(version,id,e);

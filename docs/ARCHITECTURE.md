@@ -15,4 +15,4 @@ FCM 服务端 → GMS 长连接 → GMS 本地队列 → HyperOS 广播和应用
 
 MCS 默认关闭，用户启用后持续生效；只允许验证过的出站结构，保留系统实际 Doze 和消息正文、Priority、TTL。连接保护和两个 APP 级策略继续独立。未知 GMS 版本不得猜测符号。
 
-正式身份：io.github.virgooooox.pushawake / 1.0.0 / Build 1。前置 0.3.3 动态缓存挂载与人工 Doze 投递回归已通过；新身份须重新加载验收。详见 本地研究资料索引：local-research/README.md。
+正式身份：io.github.virgooooox.pushawake / 1.0.1 / Build 2。GMS 26.48.32 已通过真机扫描；新增 MCS 字段语义提取及 DEX 内存复用，仍要求完整已审计模板。前置 0.3.3 动态缓存挂载与人工 Doze 投递回归已通过；新身份须重新加载验收。详见 本地研究资料索引：local-research/README.md。
