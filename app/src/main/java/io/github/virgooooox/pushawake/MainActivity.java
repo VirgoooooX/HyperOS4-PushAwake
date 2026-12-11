@@ -21,6 +21,7 @@ import io.github.libxposed.service.XposedServiceHelper;
 /** Modern native management UI. All scans and log reads run off the UI thread. */
 public final class MainActivity extends Activity {
     private UiKit ui;
+    private AboutPage about;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService policyWorker = Executors.newSingleThreadExecutor();
     private long policyGeneration, writeSequence;
@@ -53,9 +54,9 @@ public final class MainActivity extends Activity {
     private TextView segAll, segSelected, dashboardWakeCount, dashboardNowCount, emptyView;
     private LinearLayout policyBanner;
     private FrameLayout addButton, clearSearchBtn;
-    private final FrameLayout[] navPills = new FrameLayout[2];
-    private final UiKit.GlyphView[] navIcons = new UiKit.GlyphView[2];
-    private final TextView[] navLabels = new TextView[2];
+    private final FrameLayout[] navPills = new FrameLayout[3];
+    private final UiKit.GlyphView[] navIcons = new UiKit.GlyphView[3];
+    private final TextView[] navLabels = new TextView[3];
     private final ArrayList<App> visibleApps = new ArrayList<>();
 
     private static final int SWITCH_COLUMN_DP = 60;
@@ -87,7 +88,7 @@ public final class MainActivity extends Activity {
         ui.applySystemBars();
 
         if (b != null) {
-            tab = Math.max(0, Math.min(1, b.getInt("tab")));
+            tab = Math.max(0, Math.min(2, b.getInt("tab")));
             query = b.getString("query", "");
             selectedOnly = b.getBoolean("selected");
         }
@@ -106,6 +107,8 @@ public final class MainActivity extends Activity {
 
         buildOverviewPage(pages);
         buildApplicationsPage(pages);
+        about = new AboutPage(this,ui,pages);
+        if(getIntent().getBooleanExtra("about",false))tab=2;
         buildBottomNav();
 
         setContentView(root);
@@ -159,6 +162,7 @@ public final class MainActivity extends Activity {
         };
         ServiceBroker.add(serviceListener);
         AdaptationJobs.schedulePeriodic(this);
+        about.startup();
     }
 
     private void buildOverviewPage(FrameLayout pages) {
@@ -199,9 +203,9 @@ public final class MainActivity extends Activity {
         nav.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(6));
         root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
 
-        String[] labels = {"总览", "应用"};
-        int[] glyphs = {UiKit.GlyphView.OVERVIEW, UiKit.GlyphView.APPS};
-        for (int i = 0; i < 2; i++) {
+        String[] labels = {"总览", "应用", "关于"};
+        int[] glyphs = {UiKit.GlyphView.OVERVIEW, UiKit.GlyphView.APPS, UiKit.GlyphView.HELP};
+        for (int i = 0; i < 3; i++) {
             final int index = i;
             LinearLayout item = ui.column();
             item.setGravity(Gravity.CENTER);
@@ -237,6 +241,7 @@ public final class MainActivity extends Activity {
         destroyed = true;
         if (serviceListener != null) ServiceBroker.remove(serviceListener);
         try { unregisterReceiver(updateReceiver); } catch (Exception ignored) {}
+        if(about!=null)about.close();
         worker.shutdownNow();
         policyWorker.shutdown();
         super.onDestroy();
@@ -430,11 +435,12 @@ public final class MainActivity extends Activity {
     private void showTab() {
         overviewPage.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         applicationsPage.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
-        if (tab == 0) {
+        about.show(tab==2);
+        if (tab != 1) {
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(root.getWindowToken(), 0);
         }
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             boolean active = (i == tab);
             navPills[i].setBackground(active ? ui.rounded(ui.accentBg, 99, 0) : null);
             navIcons[i].setColor(active ? ui.accent : ui.muted);

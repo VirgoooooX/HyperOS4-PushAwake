@@ -21,13 +21,14 @@ dependencies {
 sourceSets.main.java {
     srcDir '../app/src/main/java'
     srcDir '../tools/dexkit-poc'
-    include '**/Policy.java', '**/GmsVersion.java', '**/NightFreezePolicy.java',
+    include '**/ReleaseVersion.java', '**/Policy.java', '**/GmsVersion.java', '**/NightFreezePolicy.java',
             '**/McsPolicy.java', '**/GmsIdentity.java', '**/GmsMapping.java',
             '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
             '**/*Test.java', 'QueueAudit.java', 'TemplateAudit.java'
 }
 
 def checks = [
+    'io.github.virgooooox.pushawake.ReleaseVersionTest',
     'io.github.virgooooox.pushawake.PolicyTest',
     'io.github.virgooooox.pushawake.NightFreezePolicyTest',
     'io.github.virgooooox.pushawake.McsPolicyTest',

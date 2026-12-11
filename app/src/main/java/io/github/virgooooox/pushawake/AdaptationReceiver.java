@@ -7,6 +7,7 @@ public final class AdaptationReceiver extends BroadcastReceiver {
         String a=i.getAction();
         if(!Intent.ACTION_BOOT_COMPLETED.equals(a)&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)&&!AdaptationJobs.UPDATE_ACTION.equals(a))return;
         AdaptationJobs.schedulePeriodic(c);
+        ReleaseUpdateJob.schedule(c);
         if(AdaptationJobs.UPDATE_ACTION.equals(a))AdaptationJobs.scheduleUpdate(c);
         else AdaptationJobs.scheduleOnce(c);
     }
