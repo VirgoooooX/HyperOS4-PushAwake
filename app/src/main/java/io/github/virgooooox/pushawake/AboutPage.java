@@ -32,6 +32,9 @@ final class AboutPage {
         labels.addView(ui.boldText("PushAwake",21,ui.ink));ui.space(labels,4);
         labels.addView(ui.text("HyperOS 4 · v"+BuildConfig.VERSION_NAME,13,ui.muted,false));intro.addView(row);ui.space(intro,12);
         intro.addView(ui.text("减少系统冻结与 FCM 消息延迟，让应用及时收到推送通知。需要 Root 和 LSPosed，不提供网络代理，请确保设备能连接 Google 服务。",14,ui.inkSecondary,false));
+        LinearLayout compatibility=ui.card(body);
+        compatibility.addView(ui.boldText("GMS 兼容版本",17,ui.ink));ui.space(compatibility,8);
+        compatibility.addView(ui.text(GmsCompatibility.SUMMARY,13,ui.inkSecondary,false));
         LinearLayout updates=ui.card(body);updates.addView(ui.boldText("应用更新",17,ui.ink));ui.space(updates,10);
         status=ui.text("",13,ui.muted,false);updates.addView(status);ui.space(updates,10);
         check=ui.tonalButton("检查更新",()->check(true));updates.addView(check);

@@ -6,9 +6,9 @@ import io.github.libxposed.service.XposedService;
 /** One shared scanner for foreground and scheduled checks. No native code in Hooker. */
 final class AdaptationEngine {
     record Result(String title,String detail,String source,boolean good,boolean cached,boolean test,boolean newMapping,boolean retry,long version,
-                  boolean mcsGood,String mcsSource){
+                  boolean mcsGood,String mcsSource,String mcsDetail,boolean mcsRetry){
         Result(String title,String detail,String source,boolean good,boolean cached,boolean test,boolean newMapping,boolean retry,long version){
-            this(title,detail,source,good,cached,test,newMapping,retry,version,false,"unchecked");
+            this(title,detail,source,good,cached,test,newMapping,retry,version,false,"unchecked","",false);
         }
     }
     private record McsResult(boolean good,String source,String detail,boolean changed,boolean retry){}
@@ -17,8 +17,8 @@ final class AdaptationEngine {
     static synchronized Result check(Context ctx,XposedService service,boolean manual) {
         Result queue=checkQueue(ctx,service,manual);
         McsResult mcs=checkMcs(ctx,service,manual,queue.version());
-        return new Result(queue.title(),queue.detail()+"\nMCS: "+mcs.detail(),queue.source(),queue.good(),queue.cached(),queue.test(),
-            queue.newMapping()||mcs.changed(),queue.retry()||mcs.retry(),queue.version(),mcs.good(),mcs.source());
+        return new Result(queue.title(),queue.detail(),queue.source(),queue.good(),queue.cached(),queue.test(),
+            queue.newMapping()||mcs.changed(),queue.retry()||mcs.retry(),queue.version(),mcs.good(),mcs.source(),mcs.detail(),mcs.retry());
     }
     private static McsResult checkMcs(Context ctx,XposedService service,boolean manual,long queueVersion){
         boolean good=false;String source="unavailable";

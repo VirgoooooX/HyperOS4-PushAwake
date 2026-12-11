@@ -34,7 +34,8 @@ public final class MainActivity extends Activity {
     private boolean mcsCloudEnabled;
     private boolean mcsCloudSaving;
     private boolean mcsMappingGood;
-    private String mcsMappingSource="unchecked";
+    private String mcsMappingSource="unchecked", mcsMappingDetail="";
+    private boolean mcsMappingRetry;
     private XposedService service;
     private boolean ready, selectedOnly, scanning, cacheReady, preferDynamic;
     private boolean destroyed;
@@ -72,7 +73,8 @@ public final class MainActivity extends Activity {
                 versionKey = "";
                 cacheReady = false;
                 scanGood = false;
-                mcsMappingGood=false;mcsMappingSource="unchecked";
+                mappingSource="未确认";
+                mcsMappingGood=false;mcsMappingSource="unchecked";mcsMappingDetail="";mcsMappingRetry=false;
                 scanTitle = "GMS 已更新";
                 scanDetail = "正在重新检查安装身份";
                 AdaptationJobs.scheduleOnce(c);
@@ -155,6 +157,8 @@ public final class MainActivity extends Activity {
                         ready = false;
                         connectionText = "LSPosed 服务已断开";
                         versionKey = "";
+                        scanGood=false;cacheReady=false;mappingSource="未确认";scanTitle="待检查";scanDetail="连接 LSPosed 后检查当前 GMS 版本";
+                        mcsMappingGood=false;mcsMappingSource="unchecked";mcsMappingDetail="";mcsMappingRetry=false;
                         render(true);
                     }
                 });
@@ -339,13 +343,15 @@ public final class MainActivity extends Activity {
             String k = gmsCode + ":" + p.lastUpdateTime;
             if (!k.equals(versionKey)) {
                 versionKey = k;
-                mcsMappingGood=false;mcsMappingSource="unchecked";
+                scanGood=false;cacheReady=false;mappingSource="未确认";
+                mcsMappingGood=false;mcsMappingSource="unchecked";mcsMappingDetail="";mcsMappingRetry=false;
                 scanGms(false);
             }
         } catch (Exception e) {
             scanTitle = "GMS 不可用";
             scanDetail = "未检测到 Google Play 服务";
-            scanGood = false;
+            scanGood = false;cacheReady=false;mappingSource="未确认";versionKey="";gmsLabel="—";gmsCode="—";
+            mcsMappingGood=false;mcsMappingSource="unchecked";mcsMappingDetail="";mcsMappingRetry=false;
             render(true);
         }
     }
@@ -374,6 +380,8 @@ public final class MainActivity extends Activity {
                 scanTitle = result.title();
                 mcsMappingGood = result.mcsGood();
                 mcsMappingSource = result.mcsSource();
+                mcsMappingDetail = result.mcsDetail();
+                mcsMappingRetry = result.mcsRetry();
                 scanDetail = result.detail();
                 mappingSource = result.source();
                 cacheReady = result.cached();
@@ -728,7 +736,7 @@ public final class MainActivity extends Activity {
         LinearLayout titleCol = ui.column();
         titleCol.addView(ui.text("GMS 版本适配", 16, ui.ink, true));
         ui.space(titleCol, 2);
-        titleCol.addView(ui.text("自动校验指纹与队列结构", 12, ui.muted, false));
+        titleCol.addView(ui.text("Queue 与 MCS 独立校验", 12, ui.muted, false));
         head.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
 
         head.addView(ui.ghostAction("详情 ›", ui.accent, this::showMappingDetails));
@@ -741,19 +749,12 @@ public final class MainActivity extends Activity {
         card.addView(infoBox);
 
         addKeyValueRow(infoBox, "GMS 版本", gmsLabel, true);
-        addKeyValueRow(infoBox, "适配来源", mappingSource, true);
+        addKeyValueRow(infoBox, "Queue 本地队列", queueAdaptationLabel(), true);
+        addKeyValueRow(infoBox, "MCS 云端投递", mcsAdaptationLabel(), false);
 
-        LinearLayout mapRow = ui.row();
-        mapRow.setMinimumHeight(ui.dp(38));
-        mapRow.addView(ui.text("映射状态", 13, ui.muted, false), new LinearLayout.LayoutParams(0, -2, 1));
-        int mFg = scanGood ? ui.green : scanning ? ui.accent : ui.amber;
-        int mBg = scanGood ? ui.greenBg : scanning ? ui.accentBg : ui.amberBg;
-        mapRow.addView(ui.statusBadge(scanTitle, mFg, mBg, true));
-        infoBox.addView(mapRow);
-
-        if (!scanGood) {
+        if (scanning || !scanGood || !mcsMappingGood) {
             ui.space(card, 10);
-            String tipStr = scanning ? "正在后台校验 APK 指纹与 DEX 结构…" : "未完成结构校验时自动保持原生 GMS 调度";
+            String tipStr = scanning ? "正在后台校验 APK 指纹与 DEX 结构…" : "两项独立适配；未适配的功能保留原生行为。";
             TextView tip = ui.text(tipStr, 12, scanning ? ui.accent : ui.amber, false);
             tip.setBackground(ui.rounded(scanning ? ui.accentBg : ui.amberBg, 10, 0));
             tip.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
@@ -763,12 +764,32 @@ public final class MainActivity extends Activity {
         ui.space(card, 12);
 
         boolean canScan = ready && !scanning;
-        TextView scanBtn = scanGood
+        TextView scanBtn = scanGood && mcsMappingGood
             ? ui.tonalButton(scanning ? "扫描中…" : "重新扫描", () -> scanGms(true))
             : ui.primaryButton(scanning ? "扫描中…" : "立即扫描", () -> scanGms(true));
         scanBtn.setEnabled(canScan);
         scanBtn.setAlpha(canScan ? 1f : 0.45f);
         card.addView(scanBtn, new LinearLayout.LayoutParams(-1, ui.dp(44)));
+    }
+
+    private String queueAdaptationLabel() {
+        if(!ready)return "待连接";
+        if(scanning)return "检查中";
+        if(scanGood)return "已适配 · "+("静态审计表".equals(mappingSource)?"内置映射":mappingSource);
+        return scanTitle;
+    }
+
+    private String mcsAdaptationLabel() {
+        if(!ready)return "待连接";
+        if(scanning)return "检查中";
+        if(mcsMappingGood)return switch(mcsMappingSource){
+            case "static"->"已适配 · 内置映射";
+            case "template-cache"->"已适配 · 动态缓存";
+            case "template-cache(test)"->"已适配 · 动态缓存（测试）";
+            default->"已适配";
+        };
+        if(mcsMappingRetry)return "检测失败";
+        return "unchecked".equals(mcsMappingSource)?"待检查":"未适配";
     }
 
     private void addKeyValueRow(LinearLayout parent, String key, String value, boolean withDivider) {
@@ -1293,12 +1314,16 @@ public final class MainActivity extends Activity {
         kvBox.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
         addKeyValueRow(kvBox, "Google Play 服务", gmsLabel, true);
         addKeyValueRow(kvBox, "VersionCode", gmsCode, true);
-        addKeyValueRow(kvBox, "适配来源", mappingSource, true);
-        addKeyValueRow(kvBox, "映射状态", scanTitle, false);
+        addKeyValueRow(kvBox, "Queue 本地队列", queueAdaptationLabel(), true);
+        addKeyValueRow(kvBox, "MCS 云端投递", mcsAdaptationLabel(), false);
         body.addView(kvBox);
 
         ui.space(body, 10);
-        body.addView(ui.text(scanDetail, 13, ui.inkSecondary, false));
+        body.addView(ui.text("Queue："+scanDetail, 13, ui.inkSecondary, false));
+        ui.space(body, 8);
+        body.addView(ui.text("MCS："+(mcsMappingDetail.isEmpty()?"待检查":mcsMappingDetail), 13, ui.inkSecondary, false));
+        ui.space(body, 8);
+        body.addView(ui.text(GmsCompatibility.SUMMARY, 12, ui.muted, false));
         ui.space(body, 8);
         body.addView(ui.text("自动适配：监听 GMS 更新事件并配合低频后台检查（受系统调度约束）。", 12, ui.muted, false));
 
