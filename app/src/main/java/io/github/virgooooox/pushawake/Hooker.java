@@ -714,7 +714,7 @@ public class Hooker extends XposedModule {
         try{
             mappingPrefs=getRemotePreferences(MappingStore.PREFS);
             mappingListener=(p,key)->{
-                if(key==null||MappingStore.KEY.equals(key)||MappingStore.MCS_KEY.equals(key)){
+                if(key==null||MappingStore.isMappingKey(key)){
                     mappingDirty.set(true);scheduleMappingAttach(loader);
                 }
             };
@@ -745,13 +745,13 @@ public class Hooker extends XposedModule {
         try{
             if(installedGmsBase==null)throw new IllegalStateException("GMS APK identity unavailable");
             var prefs=mappingPrefs;
-            queueCache=MappingStore.load(prefs);
-            mcsCache=MappingStore.loadMcs(prefs);
+            queueCache=MappingStore.load(prefs,installedGmsVersion);
+            mcsCache=MappingStore.loadMcs(prefs,installedGmsVersion);
             testDynamic=BuildConfig.DEBUG&&prefs!=null&&prefs.getBoolean(MappingStore.TEST_DYNAMIC,false);
             String stamp=GmsIdentity.stamp(installedGmsBase,installedGmsSplits);
             boolean qCandidate=queueCache!=null&&queueCache.version==installedGmsVersion&&queueCache.installStamp.equals(stamp);
             boolean mCandidate=mcsCache!=null&&mcsCache.version()==installedGmsVersion&&mcsCache.stamp().equals(stamp);
-            if(installedGmsVersion!=GmsMapping.AUDITED.version&&!qCandidate&&!mCandidate){
+            if(!PresetMappings.supportsVersion(installedGmsVersion)&&!qCandidate&&!mCandidate){
                 if(!queueAttachAttempted)health("queue","unavailable","version:"+installedGmsVersion);
                 if(!mcsStatusAttachAttempted)health("mcs_cloud","unavailable","version:"+installedGmsVersion);
                 return;
@@ -770,7 +770,7 @@ public class Hooker extends XposedModule {
             if(map==null)health("mcs_cloud","unavailable","version:"+installedGmsVersion);
             else{
                 String source=map==dynamic?"template-cache":"static";
-                if(audited!=null)hookMcsDiagnostics(loader); // legacy read-only exit observer, exact identity only
+                if(audited!=null&&installedGmsVersion==GmsMapping.AUDITED.version&&GmsMapping.AUDITED.baseSha256.equals(id.baseHash())&&GmsMapping.AUDITED.codeFingerprint.equals(id.codeFingerprint()))hookMcsDiagnostics(loader); // legacy read-only exit observer, exact identity only
                 hookMcsStatusDiagnostics(loader,map,source);
             }
         }

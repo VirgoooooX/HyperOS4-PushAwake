@@ -36,7 +36,8 @@ public final class McsMappingTest {
         var m=McsMappingVerifier.verify(version,id,e);
         check(m!=null&&m.template().equals(template)&&m.client().equals(client)&&m.base().equals(base)&&m.finish().equals(finish)&&m.last().equals(last),"verified DEX fixture "+version);
         check(m.equals(McsMapping.decode(m.encode()))&&m.sameIdentity(version,id),"fixture cache "+version);
-        if(version==264531035L)check(m.equals(McsMapping.audited(version,id)),"static/dynamic layout equality");
+        check(m.equals(McsMapping.audited(version,id)),"static/dynamic layout equality "+version);
+        check(McsMapping.audited(version,new GmsIdentity.Snapshot(id.baseHash(),"0".repeat(64),id.installStamp()))==null,"MCS preset rejects wrong code fingerprint");
         var invalid=new McsTemplate.Evidence("0".repeat(64),e.digest(),e.send(),e.bridge(),e.finish(),e.copy(),e.mutable(),e.backing(),e.context(),e.last(),e.tag(),e.writer(),e.callback(),e.fields());
         check(McsMappingVerifier.verify(version,id,invalid)==null,"send digest mismatch "+version);
         System.out.println("MCS verified template "+m.template());

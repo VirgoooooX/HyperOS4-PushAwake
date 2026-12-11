@@ -35,7 +35,7 @@ final class GmsMapping {
         "2547db080160699a5c13d0f595542bfa0f95c83045f110a1c8bed43f02cbae84","",CURRENT_TEMPLATE,
         "cqcp","o","igea","d","o","j","b",32768,5,10,17,"cpxu","r","gncr","cpwh");
     static GmsMapping audited(long version,GmsIdentity.Snapshot id){
-        return version==AUDITED.version&&AUDITED.baseSha256.equals(id.baseHash())&&AUDITED.codeFingerprint.equals(id.codeFingerprint())?AUDITED:null;
+        return PresetMappings.queue(version,id);
     }
     boolean shouldBypass(int prio,int bits,long ttlValue,boolean authorized){
         return authorized&&prio==normal&&((bits&ttlMask)==0||ttlValue>0);

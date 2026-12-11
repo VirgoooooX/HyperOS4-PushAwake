@@ -23,7 +23,7 @@ sourceSets.main.java {
     srcDir '../tools/dexkit-poc'
     include '**/ReleaseVersion.java', '**/Policy.java', '**/GmsVersion.java', '**/NightFreezePolicy.java',
             '**/McsPolicy.java', '**/GmsIdentity.java', '**/GmsMapping.java',
-            '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
+            '**/PresetMappings.java', '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
             '**/*Test.java', 'QueueAudit.java', 'TemplateAudit.java'
 }
 
@@ -33,6 +33,7 @@ def checks = [
     'io.github.virgooooox.pushawake.NightFreezePolicyTest',
     'io.github.virgooooox.pushawake.McsPolicyTest',
     'io.github.virgooooox.pushawake.McsMappingTest',
+    'io.github.virgooooox.pushawake.PresetMappingsTest',
     'io.github.virgooooox.pushawake.scan.EncodingEquivalenceTest'
 ]
 def checkTasks = checks.collect { entry ->

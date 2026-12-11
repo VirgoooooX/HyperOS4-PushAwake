@@ -28,7 +28,7 @@ final class AdaptationEngine {
             var ai=pm.getApplicationInfo("com.google.android.gms",0);
             var prefs=service.getRemotePreferences(MappingStore.PREFS);
             var id=GmsIdentity.snapshot(ai.sourceDir,ai.splitSourceDirs);
-            var fixed=McsMapping.audited(version,id);var cached=MappingStore.loadMcs(prefs);
+            var fixed=McsMapping.audited(version,id);var cached=MappingStore.loadMcs(prefs,version);
             boolean valid=cached!=null&&cached.sameIdentity(version,id);
             boolean test=BuildConfig.DEBUG&&prefs.getBoolean(MappingStore.TEST_DYNAMIC,false);
             good=fixed!=null||valid;
@@ -69,7 +69,7 @@ final class AdaptationEngine {
             var ai=pm.getApplicationInfo("com.google.android.gms",0);version=p.getLongVersionCode();
             var prefs=service.getRemotePreferences(MappingStore.PREFS);
             var id=GmsIdentity.snapshot(ai.sourceDir,ai.splitSourceDirs);
-            var audited=GmsMapping.audited(version,id);var stored=MappingStore.load(prefs);
+            var audited=GmsMapping.audited(version,id);var stored=MappingStore.load(prefs,version);
             cached=stored!=null&&stored.sameIdentity(version,id);
             test=BuildConfig.DEBUG&&prefs.getBoolean(MappingStore.TEST_DYNAMIC,false);
             good=audited!=null||cached;

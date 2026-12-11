@@ -8,6 +8,9 @@ public class MappingTest {
         var e=QueueTemplate.inspect(apk,splits,candidate);
         GmsMapping m=MappingVerifier.verify(version,id,e);
         check(m!=null,"template "+version);
+        var preset=GmsMapping.audited(version,id);
+        check(preset!=null&&preset.encode().equals(m.encode()),"preset matches verified fixture "+version);
+        check(GmsMapping.audited(version,new GmsIdentity.Snapshot(id.baseHash(),"0".repeat(64),id.installStamp()))==null,"preset rejects wrong code fingerprint");
         var normalized=MappingVerifier.verify(version,id,new QueueTemplate.Evidence("0".repeat(64),e.queue(),e.message(),e.fields(),e.methods(),e.callers(),e.ttlMask(),e.presenceRef(),e.ttlRef(),e.normalizedDigest()));
         check(normalized!=null&&normalized.template.equals(e.normalizedDigest())&&normalized.descriptor().equals(m.descriptor()),"equivalent encoding profile");
         check(MappingVerifier.verify(version,id,new QueueTemplate.Evidence("0".repeat(64),e.queue(),e.message(),e.fields(),e.methods(),e.callers(),65536,e.presenceRef(),e.ttlRef(),e.normalizedDigest()))==null,"equivalent profile still rejects changed TTL mask");

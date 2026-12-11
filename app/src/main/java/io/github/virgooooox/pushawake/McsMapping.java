@@ -48,11 +48,6 @@ record McsMapping(long version,String baseHash,String fingerprint,String stamp,S
         }catch(Throwable t){return null;}
     }
     static McsMapping audited(long version,GmsIdentity.Snapshot id){
-        if(GmsMapping.audited(version,id)==null)return null;
-        return new McsMapping(version,id.baseHash(),id.codeFingerprint(),id.installStamp(),CURRENT,
-            "cqem","cqfj","jpeb","jpec","grnh","cqet","A","a","z","l","jpck","jpcq","b","J","L","O","ak","cqej","cqdz",
-            List.of(new StatusField("igei","b","d",4,0),new StatusField("igef","b","d",4,1),
-                new StatusField("igev","b","p",8192,2),new StatusField("igen","b","g",2048,7),
-                new StatusField("igea","b","l",262144,8),new StatusField("igdw","b","d",4,20)));
+        return PresetMappings.mcs(version,id);
     }
 }
