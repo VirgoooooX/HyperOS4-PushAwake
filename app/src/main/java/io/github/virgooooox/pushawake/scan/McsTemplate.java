@@ -65,7 +65,41 @@ public final class McsTemplate {
     public record FieldRole(String type,String presence,String status,int mask,int tag) {}
     public record Evidence(String sendDigest,String digest,String send,String bridge,String finish,String copy,
                            String mutable,String backing,String context,String last,String tag,String writer,String callback,
-                           List<FieldRole> fields) {}
+                           List<FieldRole> fields,String equivalent) {
+        public Evidence(String sendDigest,String digest,String send,String bridge,String finish,String copy,
+                        String mutable,String backing,String context,String last,String tag,String writer,String callback,
+                        List<FieldRole> fields) {
+            this(sendDigest,digest,send,bridge,finish,copy,mutable,backing,context,last,tag,writer,callback,fields,"");
+        }
+    }
+    // Optional diagnostic flag lookup in writer/callback. Both field references
+    // must come from the already verified send method. Its scratch register must
+    // be overwritten immediately, and no instruction may consume the return value.
+    static int diagnosticProbe(Method method, List<String> fields, boolean writer) {
+        List<Instruction> code=new ArrayList<>();
+        method.getImplementation().getInstructions().forEach(code::add);
+        int pc=0, found=-1;
+        for(int i=0;i+3<code.size();pc+=code.get(i++).getCodeUnits()) {
+            Instruction a=code.get(i), b=code.get(i+1), call=code.get(i+2), next=code.get(i+3);
+            if(a.getOpcode()!=Opcode.SGET_OBJECT || b.getOpcode()!=Opcode.IGET_OBJECT
+                || call.getOpcode()!=Opcode.INVOKE_STATIC || !(call instanceof FiveRegisterInstruction invoke)
+                || invoke.getRegisterCount()!=0 || !(a instanceof OneRegisterInstruction load)
+                || !(b instanceof TwoRegisterInstruction get) || !(next instanceof TwoRegisterInstruction overwrite)
+                || load.getRegisterA()!=get.getRegisterB() || load.getRegisterA()!=get.getRegisterA()
+                || overwrite.getRegisterA()!=load.getRegisterA() || overwrite.getRegisterB()==load.getRegisterA()
+                || (writer ? i!=1 || next.getOpcode()!=Opcode.IGET_OBJECT
+                           : next.getOpcode()!=Opcode.INSTANCE_OF || i<2 || code.get(i-1).getOpcode()!=Opcode.IGET
+                             || code.get(i-2).getOpcode()!=Opcode.IGET))continue;
+            FieldReference singleton=(FieldReference)((ReferenceInstruction)a).getReference();
+            FieldReference flags=(FieldReference)((ReferenceInstruction)b).getReference();
+            MethodReference flag=(MethodReference)((ReferenceInstruction)call).getReference();
+            if(!fields.get(33).equals(fd(singleton)) || !fields.get(34).equals(fd(flags))
+                    || !signature(flag,flags.getType(),"Z"))continue;
+            if(found!=-1) return -1;
+            found=pc;
+        }
+        return found;
+    }
     private record Profile(int context,int bridge,int writer,int callback,int[] builders) {}
     private static Profile profile(String digest){
         if(digest.equals("6bc95f16f911e0f00a800bbcf69a39c2deefcf9fe60e032f60395a2a269e1262"))
@@ -207,31 +241,42 @@ public final class McsTemplate {
         int[] tags={0,1,2,7,8,20},masks={4,4,8192,2048,262144,4};
         List<FieldRole> roles=new ArrayList<>();
         QueueTemplate.Canon bundle=new QueueTemplate.Canon(true);
-        bundle.put("mcs-template-v1");bundle.methodBody(send,Map.of());
-        for(Method n:List.of(bridge,finish,finalize,copy,mutable,cow,alloc,seal,allocation,writer,callback,tag))bundle.methodBody(n,Map.of());
-        bundle.put(bundle.field(field(baseClass,backing,msgBase)));
-        bundle.put(bundle.field(field(client,last,"Ljava/lang/Long;")));
-        bundle.put(bundle.field(field(client,f.get(p.context()),"Landroid/content/Context;")));
-        for(int k=0;k<tags.length;k++){
-            ClassDef bc=cls.get(t.get(p.builders()[k]));
-            Method ctor=unique(bc,n->n.getName().equals("<init>")&&n.getParameterTypes().isEmpty());
-            String type=builderProto(ctor);
-            FieldRole extracted=statusRole(send,type,masks[k],tags[k]);
-            String status=extracted.status(),presence=extracted.presence();
-            ClassDef pc=cls.get(type);
-            if(!pc.getSuperclass().equals(msgBase)||!bc.getSuperclass().equals(baseType)||!owner(presence).equals(type))
-                throw new IllegalStateException("proto hierarchy mismatch");
-            Field pf=field(pc,presence,"I"),sf=field(pc,status,"J");
-            bundle.put("status-role");bundle.put(tags[k]);bundle.put(masks[k]);
-            bundle.put(bundle.field(pf));bundle.put(pf.getAccessFlags());bundle.put(bundle.field(sf));bundle.put(sf.getAccessFlags());
-            bundle.put(bundle.type(bc.getType()));bundle.put(bundle.type(bc.getSuperclass()));
-            bundle.put(bundle.type(pc.getType()));bundle.put(bundle.type(pc.getSuperclass()));
-            bundle.methodBody(ctor,Map.of());
-            bundle.methodBody(protoLayout(pc),protoNames(pc));
-            roles.add(new FieldRole(type,presence,status,masks[k],tags[k]));
+        String strict="",equivalent="";
+        for(int pass=0;pass<2;pass++){
+            boolean flexible=pass==1;
+            if(flexible && !sendDigest.equals("432ee1a922ca1a9b81d9f7dbb414a1aca7afb73fe8d90f0ff8cbc14cb1f3db67"))break;
+            if(flexible)bundle=new QueueTemplate.Canon(true);
+
+            bundle.put(flexible?"mcs-roles-v1":"mcs-template-v1");bundle.methodBody(send,Map.of());
+            for(Method n:List.of(bridge,finish,finalize,copy,mutable,cow,alloc,seal,allocation,writer,callback,tag)) {
+                int skip=flexible && (n==writer || n==callback) ? diagnosticProbe(n,f,n==writer) : -1;
+                bundle.methodBody(n,Map.of(),skip);
+            }
+            bundle.put(bundle.field(field(baseClass,backing,msgBase)));
+            bundle.put(bundle.field(field(client,last,"Ljava/lang/Long;")));
+            bundle.put(bundle.field(field(client,f.get(p.context()),"Landroid/content/Context;")));
+            for(int k=0;k<tags.length;k++){
+                ClassDef bc=cls.get(t.get(p.builders()[k]));
+                Method ctor=unique(bc,n->n.getName().equals("<init>")&&n.getParameterTypes().isEmpty());
+                String type=builderProto(ctor);
+                FieldRole extracted=statusRole(send,type,masks[k],tags[k]);
+                String status=extracted.status(),presence=extracted.presence();
+                ClassDef pc=cls.get(type);
+                if(!pc.getSuperclass().equals(msgBase)||!bc.getSuperclass().equals(baseType)||!owner(presence).equals(type))
+                    throw new IllegalStateException("proto hierarchy mismatch");
+                Field pf=field(pc,presence,"I"),sf=field(pc,status,"J");
+                bundle.put("status-role");bundle.put(tags[k]);bundle.put(masks[k]);
+                bundle.put(bundle.field(pf));bundle.put(pf.getAccessFlags());bundle.put(bundle.field(sf));bundle.put(sf.getAccessFlags());
+                bundle.put(bundle.type(bc.getType()));bundle.put(bundle.type(bc.getSuperclass()));
+                bundle.put(bundle.type(pc.getType()));bundle.put(bundle.type(pc.getSuperclass()));
+                bundle.methodBody(ctor,Map.of());
+                bundle.methodBody(protoLayout(pc),protoNames(pc));
+                if(!flexible)roles.add(new FieldRole(type,presence,status,masks[k],tags[k]));
+            }
+            if(flexible)equivalent=bundle.digest();else strict=bundle.digest();
         }
-        return new Evidence(sendDigest,bundle.digest(),candidate,bridgeDesc,QueueTemplate.descriptor(finish),copyDesc,
-                QueueTemplate.descriptor(mutable),backing,f.get(p.context()),last,tagDesc,wc.getType(),cc.getType(),List.copyOf(roles));
+        return new Evidence(sendDigest,strict,candidate,bridgeDesc,QueueTemplate.descriptor(finish),copyDesc,
+                QueueTemplate.descriptor(mutable),backing,f.get(p.context()),last,tagDesc,wc.getType(),cc.getType(),List.copyOf(roles),equivalent);
     }
     public static void audit(String apk,String candidate)throws Exception {
         Index i=new Index(apk,null);

@@ -18,8 +18,12 @@ import java.util.zip.ZipFile;
  * Only used by the management App / offline audit, never by Hooker.
  */
 public final class QueueTemplate {
+    public record Roles(String digest,List<String> fields,String dispatch) {}
     public record Evidence(String digest, String queue, String message, List<String> fields,
-                           List<String> methods, int callers, int ttlMask, String presenceRef, String ttlRef,String normalizedDigest) {
+                           List<String> methods, int callers, int ttlMask, String presenceRef, String ttlRef,String normalizedDigest,Roles roles) {
+        public Evidence(String digest,String queue,String message,List<String> fields,List<String> methods,int callers,int ttlMask,String presenceRef,String ttlRef,String normalizedDigest){
+            this(digest,queue,message,fields,methods,callers,ttlMask,presenceRef,ttlRef,normalizedDigest,null);
+        }
         public Evidence(String digest,String queue,String message,List<String> fields,List<String> methods,int callers,int ttlMask,String presenceRef,String ttlRef){
             this(digest,queue,message,fields,methods,callers,ttlMask,presenceRef,ttlRef,"");
         }
@@ -158,7 +162,13 @@ public final class QueueTemplate {
             normalized=equivalent.digest();
         }catch(IllegalStateException ignored){/* strict template remains valid */}
         var ttl=ttlGuard(queue,msgType);
-        return new Evidence(canon.digest(),candidate,msgType,List.copyOf(canon.fields.keySet()),List.copyOf(canon.methods.keySet()),callers.size(),ttl.mask(),ttl.presence(),ttl.ttl(),normalized);
+        Roles roles=null;
+        if(callers.size()==2)try {
+            roles=QueueProof.inspect(queue,callers,helpers.values(),proto.get(0),protoNames,ttl.presence(),ttl.ttl());
+        } catch(IllegalStateException | IllegalArgumentException | IndexOutOfBoundsException | ClassCastException | NoSuchElementException ignored) {
+            // The independent whole-method proof remains available.
+        }
+        return new Evidence(canon.digest(),candidate,msgType,List.copyOf(canon.fields.keySet()),List.copyOf(canon.methods.keySet()),callers.size(),ttl.mask(),ttl.presence(),ttl.ttl(),normalized,roles);
     }
     // Test-only helper uses the same canonicalizer, not a second rule implementation.
     static String normalizedMethod(Method m)throws Exception{Canon c=new Canon(true);c.methodBody(m,Map.of());return c.digest();}
@@ -204,12 +214,22 @@ public final class QueueTemplate {
             Integer i=addresses.get(address);if(i==null)throw new IllegalStateException("invalid instruction target");return i;
         }
         void methodBody(Method m,Map<String,FieldReference> protoNames){
+            methodBody(m,protoNames,-1);
+        }
+        // Only the MCS verifier may identify a reviewed three-instruction probe.
+        // Interior offsets are not valid branch, switch, try or handler targets.
+        void methodBody(Method m,Map<String,FieldReference> protoNames,int skip){
+            if(skip>=0 && !normalized)throw new IllegalArgumentException("strict encoding");
             if(m==null||m.getImplementation()==null)throw new IllegalStateException("method body missing");
             put("method");put(method(m));put(m.getAccessFlags());var body=m.getImplementation();put(body.getRegisterCount());
             Map<Integer,Integer> addresses=new HashMap<>(),switchBases=new HashMap<>();
             int address=0,ordinal=0;
             if(normalized){
                 for(Instruction i:body.getInstructions()){
+                    if(skip>=0 && address>=skip && address<skip+7){
+                        if(address==skip)addresses.put(address,ordinal);
+                        address+=i.getCodeUnits(); continue;
+                    }
                     addresses.put(address,ordinal++);
                     String op=i.getOpcode().name();
                     if((op.equals("PACKED_SWITCH")||op.equals("SPARSE_SWITCH"))&&i instanceof OffsetInstruction o){
@@ -221,6 +241,7 @@ public final class QueueTemplate {
             }
             for(Instruction i:body.getInstructions()){
                 String op=i.getOpcode().name();
+                if(skip>=0 && address>=skip && address<skip+7){address+=i.getCodeUnits();continue;}
                 boolean encoding=normalized&&(op.equals("CONST_STRING")||op.equals("CONST_STRING_JUMBO")||op.equals("GOTO")||op.equals("GOTO_16")||op.equals("GOTO_32"));
                 if(encoding)put(op.startsWith("CONST_STRING")?"CONST_STRING":"GOTO");else put(op);
                 put(encoding?0:i.getCodeUnits());

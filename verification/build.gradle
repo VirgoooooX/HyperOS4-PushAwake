@@ -23,7 +23,7 @@ sourceSets.main.java {
     srcDir '../tools/dexkit-poc'
     include '**/ReleaseVersion.java', '**/Policy.java', '**/GmsVersion.java', '**/NightFreezePolicy.java',
             '**/McsPolicy.java', '**/GmsIdentity.java', '**/GmsMapping.java',
-            '**/PresetMappings.java', '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
+            '**/PresetMappings.java', '**/MappingVerifier.java', '**/McsMapping.java', '**/McsMappingVerifier.java', '**/QueueProof.java', '**/QueueTemplate.java', '**/McsTemplate.java', 'McsAudit.java',
             '**/*Test.java', 'QueueAudit.java', 'TemplateAudit.java'
 }
 
@@ -34,7 +34,8 @@ def checks = [
     'io.github.virgooooox.pushawake.McsPolicyTest',
     'io.github.virgooooox.pushawake.McsMappingTest',
     'io.github.virgooooox.pushawake.PresetMappingsTest',
-    'io.github.virgooooox.pushawake.scan.EncodingEquivalenceTest'
+    'io.github.virgooooox.pushawake.scan.EncodingEquivalenceTest',
+    'io.github.virgooooox.pushawake.scan.RoleGuardTest'
 ]
 def checkTasks = checks.collect { entry ->
     tasks.register("run${entry.tokenize('.').last()}", JavaExec) {
@@ -93,5 +94,16 @@ tasks.register('verifyUpdatedMapping', JavaExec) {
         def paths = providers.gradleProperty('updatedMappingApks').orNull
         if (!paths) throw new GradleException('Provide -PupdatedMappingApks=<base>[,<split>...]')
         args paths.split(',').toList()
+    }
+}
+
+tasks.register('verifyRoles', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.virgooooox.pushawake.RoleFixtureTest'
+    dependsOn classes
+    doFirst {
+        def paths = providers.gradleProperty('roleFixture').get().split(',').toList()
+        args paths
     }
 }

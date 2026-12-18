@@ -3,7 +3,7 @@ package io.github.virgooooox.pushawake;
 import io.github.virgooooox.pushawake.scan.QueueTemplate;
 import java.util.List;
 
-/** Bind roles only after complete audited structural template match. */
+/** Bind roles only after an audited full or role-based proof. */
 final class MappingVerifier {
     private static String javaType(String d){
         if(!d.startsWith("L")||!d.endsWith(";"))throw new IllegalArgumentException("type");
@@ -19,6 +19,15 @@ final class MappingVerifier {
         try{
             String template=e.digest();var rule=GmsMapping.profile(template);
             if(rule==null){template=e.normalizedDigest();rule=GmsMapping.profile(template);}
+            if(GmsMapping.ROLES.equals(template))return null; // never accept the role digest as a whole-method hash
+            if(rule==null && e.roles()!=null && GmsMapping.ROLES.equals(e.roles().digest())) {
+                var roles=e.roles();
+                if(roles.fields().size()!=4 || !e.fields().containsAll(roles.fields())
+                    || !e.methods().contains(roles.dispatch()))return null;
+                template=roles.digest(); rule=GmsMapping.profile(template);
+                e=new QueueTemplate.Evidence(e.digest(),e.queue(),e.message(),roles.fields(),
+                    List.of(roles.dispatch()),e.callers(),e.ttlMask(),e.presenceRef(),e.ttlRef());
+            }
             if(rule==null||e.callers()!=rule.callers()||e.ttlMask()!=rule.ttlMask()
                 ||!e.presenceRef().equals(e.fields().get(rule.presenceRole()))||!e.ttlRef().equals(e.fields().get(rule.ttlRole())))return null;
             // Exact template comparison also includes the mask/literal, registers,

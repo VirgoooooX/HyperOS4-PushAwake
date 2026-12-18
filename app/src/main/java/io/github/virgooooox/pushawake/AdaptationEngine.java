@@ -33,7 +33,7 @@ final class AdaptationEngine {
             boolean test=BuildConfig.DEBUG&&prefs.getBoolean(MappingStore.TEST_DYNAMIC,false);
             good=fixed!=null||valid;
             source=test&&valid?"template-cache(test)":fixed!=null?"static":valid?"template-cache":"unavailable";
-            if(!manual&&good)return new McsResult(true,source,source+" / identity verified",false,false);
+            if(!manual&&good)return new McsResult(true,source,valid && fixed==null && McsMapping.ROLES.equals(cached.template())?"协议字段与回调已校验 · 缓存指纹匹配":source+" / identity verified",false,false);
             String attempt=GmsIdentity.textHash(version+"|"+id.codeFingerprint()+"|"+McsMapping.RULE+"|"+BuildConfig.VERSION_CODE);
             var local=ctx.getSharedPreferences("adaptation_state",Context.MODE_PRIVATE);
             if(!manual&&!good&&attempt.equals(local.getString("mcs_rejected","")))
@@ -45,6 +45,8 @@ final class AdaptationEngine {
                     var e=io.github.virgooooox.pushawake.scan.McsTemplate.inspect(ai.sourceDir,ai.splitSourceDirs,found.candidates().get(0));
                     detail+=" / template="+e.digest().substring(0,12);
                     map=McsMappingVerifier.verify(version,id,e);
+                    if(map!=null && McsMapping.ROLES.equals(map.template()))detail+=" / 协议字段与回调已校验";
+                    if(map==null)detail+=" / 协议结构未通过校验";
                 }catch(io.github.virgooooox.pushawake.scan.McsTemplate.UnreviewedSend e){detail+=" / send template="+e.digest.substring(0,12)+" / not reviewed";}
                 catch(IllegalStateException|IllegalArgumentException e){detail+=" / structural rejection";}
             }
@@ -74,7 +76,7 @@ final class AdaptationEngine {
             test=BuildConfig.DEBUG&&prefs.getBoolean(MappingStore.TEST_DYNAMIC,false);
             good=audited!=null||cached;
             source=test&&cached?"动态缓存（测试）":audited!=null?"静态审计表":cached?"动态缓存":"未适配";
-            if(!manual&&good)return new Result("映射已校验","代码指纹匹配；运行状态请以实际检测为准。",source,true,cached,test,false,false,version);
+            if(!manual&&good)return new Result("映射已校验",cached && audited==null && GmsMapping.ROLES.equals(stored.template)?"字段与派发分支已校验 · 缓存指纹匹配":"代码指纹匹配；运行状态请以实际检测为准。",source,true,cached,test,false,false,version);
             // Do not repeatedly rescan an already rejected unchanged installation.
             String attempt=GmsIdentity.textHash(version+"|"+id.codeFingerprint()+"|"+GmsMapping.RULE+"|"+BuildConfig.VERSION_CODE);
             SharedPreferences local=ctx.getSharedPreferences("adaptation_state",Context.MODE_PRIVATE);
@@ -89,6 +91,8 @@ final class AdaptationEngine {
                     var evidence=io.github.virgooooox.pushawake.scan.QueueTemplate.inspect(ai.sourceDir,ai.splitSourceDirs,candidate);
                     detail+="\n模板 "+evidence.digest().substring(0,12);
                     mapping=MappingVerifier.verify(version,id,evidence);
+                    if(mapping!=null && GmsMapping.ROLES.equals(mapping.template))detail+="\n字段与派发分支已校验";
+                    if(mapping==null)detail+="\n完整模板与关键字段校验均未通过";
                 }catch(IllegalStateException|IllegalArgumentException e){detail+="\n结构校验拒绝："+e.getClass().getSimpleName();}
             }
             var after=pm.getApplicationInfo("com.google.android.gms",0);

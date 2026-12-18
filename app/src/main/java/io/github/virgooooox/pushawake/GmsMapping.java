@@ -6,8 +6,11 @@ import java.util.Objects;
 final class GmsMapping {
     static final int SCHEMA = 1, RULE = 2;
     static final String CURRENT_TEMPLATE="e8a86f7aa10be949dd140855d4c0adf08de53e8925b13237532056aa5f4272a6";
+    static final String ROLES="4e322a12dafd3ef1eaa6d524b26be2b2ec7bde0a3f1d69cd1782647fbb430f49";
     record RuleProfile(int callers,int presenceRole,int ttlRole,int priorityRole,int targetRole,int dispatchRole,int ttlMask,int normal,int high,int reduced){}
     static RuleProfile profile(String t){
+        // Local proof order: presence, TTL, priority, package and the unique dispatch.
+        if(ROLES.equals(t))return new RuleProfile(2,0,1,2,3,0,32768,5,10,17);
         if(CURRENT_TEMPLATE.equals(t)||"cfddd1a6e5742a837a9bebbb018c61ec41a5dbf8f23ab5bfcf327cd5670d369a".equals(t))return new RuleProfile(2,0,1,4,18,77,32768,5,10,17);
         // Audited structural family from 26.48.32; not tied to a version number.
         if("2ab613f0e6acb49d9b4ce29b8f001ac2d59045ffe2c024f4588ffd0cc391e566".equals(t)||"010633b5fd65211d9df44d7465fe99bf97b1d27e69d3f4785ba79c2fd47af41d".equals(t))return new RuleProfile(2,0,1,4,21,79,32768,5,10,17);
